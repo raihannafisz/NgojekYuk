@@ -1,0 +1,291 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  DRIVER
+  ADMIN
+}
+
+enum VehicleType {
+  BIKE
+  CAR
+}
+
+enum ServiceType {
+  RIDE_BIKE
+  RIDE_CAR
+  FOOD
+  SEND
+}
+
+enum OrderStatus {
+  SEARCHING
+  ACCEPTED
+  PICKING_UP
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  WALLET
+}
+
+enum WalletTxType {
+  TOPUP
+  PAYMENT
+  REFUND
+  EARNING
+  TIP
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String   @unique
+  passwordHash String
+  role         UserRole @default(CUSTOMER)
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  driverProfile    DriverProfile?
+  wallet           Wallet?
+  ordersAsCustomer Order[]        @relation("CustomerOrders")
+  ordersAsDriver   Order[]        @relation("DriverOrders")
+  ratingsGiven     Rating[]       @relation("RatingsGiven")
+  ratingsReceived  Rating[]       @relation("RatingsReceived")
+  chatMessages     ChatMessage[]
+
+  @@index([role])
+}
+
+model DriverProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  licenseNumber String
+  isVerified    Boolean  @default(false)
+  isOnline      Boolean  @default(false)
+  currentLat    Float    @default(-6.2088)
+  currentLng    Float    @default(106.8456)
+  ratingAvg     Float    @default(4.9)
+  totalTrips    Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle Vehicle?
+
+  @@index([isOnline, isVerified])
+}
+
+model Vehicle {
+  id          String      @id @default(cuid())
+  driverId    String      @unique
+  type        VehicleType
+  brand       String
+  model       String
+  plateNumber String      @unique
+  color       String
+  year        Int         @default(2023)
+
+  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+}
+
+model TariffConfig {
+  id              String      @id @default(cuid())
+  serviceType     ServiceType @unique
+  baseFare        Int
+  perKmFare       Int
+  minFare         Int
+  surgeMultiplier Float       @default(1.0)
+  updatedAt       DateTime    @updatedAt
+}
+
+model Merchant {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  category    String
+  description String   @db.Text
+  address     String
+  lat         Float
+  lng         Float
+  imageUrl    String?
+  ratingAvg   Float    @default(4.8)
+  prepTimeMin Int      @default(15)
+  isOpen      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  menuItems MenuItem[]
+  orders    Order[]
+}
+
+model MenuItem {
+  id          String   @id @default(cuid())
+  merchantId  String
+  name        String
+  description String?  @db.Text
+  price       Int
+  imageUrl    String?
+  category    String   @default("Utama")
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  merchant   Merchant    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([merchantId])
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  orderCode       String        @unique
+  customerId      String
+  driverId        String?
+  merchantId      String?
+  serviceType     ServiceType
+  status          OrderStatus   @default(SEARCHING)
+  paymentMethod   PaymentMethod @default(WALLET)
+  pickupAddress   String
+  pickupLat       Float
+  pickupLng       Float
+  dropoffAddress  String
+  dropoffLat      Float
+  dropoffLng      Float
+  distanceKm      Float
+  durationMin     Int
+  baseFare        Int
+  distanceFare    Int
+  surgeMultiplier Float         @default(1.0)
+  discountAmount  Int           @default(0)
+  totalFare       Int
+  promoCode       String?
+  notes           String?       @db.Text
+  packageDetails  String?       @db.Text
+  routeGeometry   String?       @db.LongText
+  isSimulated     Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  customer     User             @relation("CustomerOrders", fields: [customerId], references: [id])
+  driver       User?            @relation("DriverOrders", fields: [driverId], references: [id])
+  merchant     Merchant?        @relation(fields: [merchantId], references: [id])
+  statusLogs   OrderStatusLog[]
+  items        OrderItem[]
+  rating       Rating?
+  chatMessages ChatMessage[]
+
+  @@index([customerId, createdAt])
+  @@index([driverId, status])
+  @@index([status])
+}
+
+model OrderStatusLog {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  menuItemId String
+  name       String
+  price      Int
+  quantity   Int
+  notes      String?
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id])
+
+  @@index([orderId])
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  balance   Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id          String       @id @default(cuid())
+  walletId    String
+  type        WalletTxType
+  amount      Int
+  description String
+  referenceId String?
+  createdAt   DateTime     @default(now())
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId, createdAt])
+}
+
+model Promo {
+  id            String       @id @default(cuid())
+  code          String       @unique
+  title         String
+  description   String
+  discountType  DiscountType
+  discountValue Int
+  maxDiscount   Int?
+  minOrder      Int          @default(0)
+  serviceType   ServiceType?
+  isActive      Boolean      @default(true)
+  expiresAt     DateTime
+  createdAt     DateTime     @default(now())
+}
+
+model Rating {
+  id         String   @id @default(cuid())
+  orderId    String   @unique
+  fromUserId String
+  toUserId   String
+  stars      Int
+  tipAmount  Int      @default(0)
+  comment    String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromUser User  @relation("RatingsGiven", fields: [fromUserId], references: [id])
+  toUser   User  @relation("RatingsReceived", fields: [toUserId], references: [id])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  orderId   String
+  senderId  String
+  message   String   @db.Text
+  createdAt DateTime @default(now())
+
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sender User  @relation(fields: [senderId], references: [id])
+
+  @@index([orderId, createdAt])
+}

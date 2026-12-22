@@ -1,0 +1,18 @@
+{
+  "name": "NGOJEKYUK - Super-App Transportasi",
+  "short_name": "NGOJEKYUK",
+  "description": "Aplikasi web super-app transportasi, pesan antar makanan, dan kirim paket.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#059669",
+  "theme_color": "#059669",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
